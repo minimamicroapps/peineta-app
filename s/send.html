@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><title>envio</title><body>cargando…<script>
+const fs=new URLSearchParams(location.search).get('f').split(',');
+Promise.all(fs.map(f=>fetch(f).then(r=>r.blob()).then(b=>({name:f,type:b.type,blob:b})))).then(a=>{(window.opener||parent).postMessage({peineta:a},'*');document.body.textContent='enviado '+a.length;setTimeout(()=>close(),800)}).catch(e=>document.body.textContent='error '+e);
+</script>
