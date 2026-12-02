@@ -57,7 +57,7 @@
 
   const itemsOf = v => {
     const out = [];
-    (v.services || []).forEach(id => { const x = S.services.find(s => s.id === id); out.push({ visita_id: v.id, tipo: 'servicio', servicio_id: isUuid(id) ? id : null, nombre: (x ? x.name : 'Servicio').slice(0, 80), cantidad: 1, precio: v.redeemed ? 0 : num(x && x.price), costo: 0 }) });
+    (v.services || []).forEach(id => { const x = S.services.find(s => s.id === id); out.push({ visita_id: v.id, tipo: 'servicio', servicio_id: isUuid(id) ? id : null, nombre: (x ? x.name : 'Servicio').slice(0, 80), cantidad: 1, precio: (v.redeemed || v.pay === 'Anterior') ? 0 : num(x && x.price), costo: 0 }) });
     (v.products || []).forEach(p => { const x = S.products.find(s => s.id === p.id); out.push({ visita_id: v.id, tipo: 'producto', producto_id: isUuid(p.id) ? p.id : null, nombre: (x ? x.name : 'Producto').slice(0, 80), cantidad: Math.max(1, num(p.qty)), precio: num(p.price), costo: num(p.buy) }) });
     return out;
   };

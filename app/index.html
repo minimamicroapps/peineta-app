@@ -422,6 +422,10 @@ function dayState(ds){const b=(S.settings.blocked||[]).find(x=>x.date===ds);if(b
 function slotsFor(){const h=S.settings.hours||{open:'09:00',close:'20:00'};const out=[];let [hh,mm]=h.open.split(':').map(Number);const [ch,cm]=h.close.split(':').map(Number);while(hh*60+mm<=ch*60+cm-30){out.push(`${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`);mm+=30;if(mm>=60){mm-=60;hh++}}return out}
 const inPeriod=(date,p)=>{const d=-diff(date);if(p==='hoy')return d===0;if(p==='semana')return d>=0&&d<7;const dt=parse(date);return d>=0&&dt.getMonth()===today.getMonth()&&dt.getFullYear()===today.getFullYear()};
 const noShows=cid=>S.appts.filter(a=>a.clientId===cid&&a.status==='faltó').length;
+const isHist=v=>v.pay==='Anterior';
+const LW=[['7','Hace 1 semana'],['18','2 o 3 semanas'],['30','Hace 1 mes'],['60','Hace 2 meses'],['100','Más de 3 meses']];
+const noDate=()=>S.clients.filter(c=>!cVisits(c.id).length);
+function addHist(clientId,days,sid){S.visits.push({id:uid(),clientId,date:addDays(-days),services:[sid],products:[],total:0,pay:'Anterior',tip:0,note:'',pts:0})}
 const cVisits=id=>S.visits.filter(v=>v.clientId===id).sort((a,b)=>b.date.localeCompare(a.date));
 const futureAppt=id=>S.appts.filter(a=>a.clientId===id&&diff(a.date)>=0&&a.status!=='atendido'&&a.status!=='faltó').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0];
 const svcList=a=>a.map(x=>svc(x).name).join(' + ');
@@ -468,7 +472,7 @@ const sentKey=(k)=>S.sent[k]===iso(today);
 function waBtn(phone,text,key,label='Escribir'){
  if(key&&sentKey(key))return`<span class="done">✓ Enviado</span>`;
  return`<a class="btn wa sm" href="${wa(phone,text)}" target="_blank" rel="noopener" data-act="sent" data-key="${key||''}">${ic('chat',15)} ${label}</a>`}
-function periodVisits(p){return S.visits.filter(v=>inPeriod(v.date,p))}
+function periodVisits(p){return S.visits.filter(v=>!isHist(v)&&inPeriod(v.date,p))}
 
 /* ---------- vistas ---------- */
 function logoHtml(){const s=S.settings;return s.logo?`<img src="${s.logo}" alt="">`:esc(initials(s.salon))}
@@ -499,7 +503,7 @@ function firstSteps(){
   {d:!!S.sent.ob_svc,t:'Revisá tus servicios y precios',s:'Ajustá nombres, precios y duración',a:'obGo',v:'servicios'},
   {d:S.clients.length>0,t:'Cargá tu primer cliente',s:'Uno por uno o importá tu lista',a:'obGo',v:'clientas'},
   {d:S.appts.length>0,t:'Agendá un turno',s:'Elegí día, hora, cliente y servicio',a:'obGo',v:'agenda'},
-  {d:S.visits.length>0,t:'Cobrá tu primera visita',s:'En el turno, tocá Cobrar',a:'obGo',v:'agenda'},
+  {d:S.visits.some(v=>!isHist(v)),t:'Cobrá tu primera visita',s:'En el turno, tocá Cobrar',a:'obGo',v:'agenda'},
   {d:!!S.sent.ob_msg,t:'Mirá tus mensajes de WhatsApp',s:'Recordatorio del turno y aviso de vuelta',a:'obGo',v:'mensajes'},
   {d:!!S.sent.ob_home||matchMedia('(display-mode: standalone)').matches,t:'Poné Peineta en tu pantalla de inicio',s:'Se abre como una app, con un toque',a:'obHome',v:''}];
  const n=st.filter(x=>x.d).length;if(n===st.length)return'';
@@ -526,7 +530,7 @@ function vHoy(){
  <h2>Para escribir hoy <small>les toca volver</small></h2>
  <div class="card">${rem.length?rem.map(r=>{const cls=r.dd<0?'late':r.dd===0?'':'ok';const txt=r.dd<0?`venció hace ${-r.dd} días`:r.dd===0?'le toca hoy':r.dd===1?'le toca mañana':`le toca en ${r.dd} días`;
   const msg=fill(S.settings.tpl.vuelta,{...tplVars(r.c),tiempo:span(r.since),servicio:svc(r.s).name.toLowerCase()});
-  return`<div class="row"><div class="click" data-act="open" data-id="${r.c.id}">${av(r.c.name)}</div><div class="grow click" data-act="open" data-id="${r.c.id}"><div class="t">${esc(r.c.name)}</div><div class="s">${svc(r.s).name} ${ago(addDays(-r.since))} · <span class="due ${cls}">${txt}</span></div></div>${waBtn(r.c.phone,msg,'r'+r.c.id)}</div>`}).join(''):'<div class="empty">Nadie para recordar hoy 🎉</div>'}</div>
+  return`<div class="row"><div class="click" data-act="open" data-id="${r.c.id}">${av(r.c.name)}</div><div class="grow click" data-act="open" data-id="${r.c.id}"><div class="t">${esc(r.c.name)}</div><div class="s">${svc(r.s).name} ${ago(addDays(-r.since))} · <span class="due ${cls}">${txt}</span></div></div>${waBtn(r.c.phone,msg,'r'+r.c.id)}</div>`}).join(''):(nd=>nd.length?`<div class="empty">Acá te aparecen los clientes a los que les toca volver.<br>Para eso, Peineta necesita saber cuándo vino cada uno.<br><button class="btn pri sm" style="margin-top:10px" data-act="lastOpen">Cargar última visita · ${nd.length} ${nd.length===1?'cliente':'clientes'}</button></div>`:S.clients.length?'<div class="empty">Nadie para recordar hoy 🎉</div>':'<div class="empty">Acá te aparecen los clientes a los que les toca volver.<br>Cargá tus clientes para empezar.<br><button class="btn pri sm" style="margin-top:10px" data-act="tab" data-v="clientas">Ir a Clientes</button></div>')(noDate())}${rem.length&&noDate().length>=3?`<div class="row click" data-act="lastOpen" style="justify-content:center;color:var(--brand);font-weight:600;font-size:13.5px">${noDate().length} clientes sin última visita · Cargar</div>`:''}</div>
  ${tom.length?`<h2>Confirmar turnos de mañana</h2><div class="card">${tom.map(a=>apptRow(a)).join('')}</div>`:''}
  ${bds.length?`<h2>Cumpleaños 🎂</h2><div class="card">${bds.map(b=>`<div class="row">${av(b.c.name)}<div class="grow"><div class="t">${esc(b.c.name)}</div><div class="s">${b.dd===0?'¡Es hoy!':b.dd===1?'Mañana':`En ${b.dd} días`}</div></div>${waBtn(b.c.phone,fill(S.settings.tpl.cumple,tplVars(b.c)),'b'+b.c.id,'Saludar')}</div>`).join('')}</div>`:''}
  ${dorm.length?`<h2>No vuelven hace rato <small>+75 días</small></h2><div class="card">${dorm.map(d=>`<div class="row"><div class="click" data-act="open" data-id="${d.c.id}">${av(d.c.name)}</div><div class="grow click" data-act="open" data-id="${d.c.id}"><div class="t">${esc(d.c.name)}</div><div class="s">Última vez ${ago(d.v.date)} · ${svcList(d.v.services)}</div></div>${waBtn(d.c.phone,fill(S.settings.tpl.dormida,tplVars(d.c)),'d'+d.c.id,'Reactivar')}</div>`).join('')}</div>`:''}
@@ -560,7 +564,7 @@ function filtered(){
  return{list:head+list.map(x=>{const c=x.c,v=x.v;
   const sub=f.sort==='gasto'?`gastó ${money(x.spent)} · ${x.n} ${x.n===1?'visita':'visitas'}`:f.sort==='visitas'?`${x.n} ${x.n===1?'visita':'visitas'} · gastó ${money(x.spent)}`:v?`${ago(v.date)} · ${vDesc(v)}`:'Sin visitas todavía';
   return`<div class="row click" data-act="open" data-id="${c.id}">${av(c.name)}<div class="grow"><div class="t">${esc(c.name)}${sexTag(c)}</div><div class="s">${sub}</div></div>${(b=>{const r=rewardsFor(c)[0];return r&&b>=r.cost?`<span class="chip">🎁 ${nf(b)}</span>`:`<span class="chip gray">⭐ ${nf(b)}</span>`})(bal(c.id))}</div>`}).join('')}}
-function vClientas(){const f=S.cf;const cnt=g=>S.clients.filter(c=>g==='all'||c.g===g).length;
+function vClientas(){if(!S.clients.length)return vClientasEmpty();const f=S.cf;const cnt=g=>S.clients.filter(c=>g==='all'||c.g===g).length;
  const fc=(k,v,l)=>`<button class="fchip ${(k==='tag'?f.tag===v:f[k]===v)?'on':''}" data-act="cf" data-k="${k}" data-v="${v}">${l}</button>`;
  return`<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><h1 class="serif" style="font-size:24px">${T().pl} <span style="font-family:DM Sans;font-size:14px;color:var(--muted);font-weight:500">${S.clients.length}</span></h1><button class="btn line sm" data-act="impOpen">⬇ Importar</button></div>
  <input class="search" id="q" placeholder="Buscar por nombre o teléfono" value="${esc(S.q)}" autocomplete="off">
@@ -569,9 +573,12 @@ function vClientas(){const f=S.cf;const cnt=g=>S.clients.filter(c=>g==='all'||c.
  <div class="fl"><label>Más filtros</label><div class="hs">${fc('tag','canje','🎁 Pueden canjear')}${fc('tag','cumple','🎂 Cumplen este mes')}${fc('tag','turno','📅 Con turno')}${fc('tag','nuevos','✨ Nuevos')}${fc('tag','color','🎨 Con fórmula de color')}${fc('tag','falta','⚠ Faltaron a un turno')}</div></div>
  <div class="fl" style="display:flex;align-items:center;gap:10px"><label style="margin:0">Ordenar por</label><select class="inp" id="cfsort" style="flex:1;padding:8px 10px">${[['az','Nombre (A-Z)'],['reciente','Vinieron hace menos'],['lejos','Hace más que no vienen'],['gasto','Los que más gastan'],['visitas','Más visitas']].map(([v,l])=>`<option value="${v}" ${f.sort===v?'selected':''}>${l}</option>`).join('')}</select></div>
  <div class="card" style="margin-top:10px" id="clist">${clientList()}</div>`}
+function vClientasEmpty(){return`<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><h1 class="serif" style="font-size:24px">${T().pl} <span style="font-family:DM Sans;font-size:14px;color:var(--muted);font-weight:500">0</span></h1></div>
+ <div class="card" style="margin-top:14px;padding:26px 20px;text-align:center"><div style="font-size:34px">👋</div><h2 style="margin:8px 0 6px">Cargá tus ${T().pl.toLowerCase()}</h2><p class="note" style="margin-bottom:16px">Traelos todos juntos desde los contactos del celular o un Excel, o cargalos de a uno.</p>
+ <button class="btn pri block" data-act="impOpen">⬇ Importar desde el celular o Excel</button><button class="btn line block" style="margin-top:8px" data-act="newClient">+ Cargar uno</button></div>`}
 
 function vFicha(){
- const c=client(S.clientId);const vs=cVisits(c.id).filter(v=>!v.redeemed);const allv=cVisits(c.id);
+ const c=client(S.clientId);const vs=cVisits(c.id).filter(v=>!v.redeemed&&!isHist(v));const allv=cVisits(c.id);
  const total=vs.reduce((s,v)=>s+v.total,0);
  const freq=vs.length>1?Math.round((parse(vs[0].date)-parse(vs[vs.length-1].date))/DAY/(vs.length-1)):null;
  const b=bal(c.id);const rw=rewardsFor(c);const aff=rw.filter(r=>r.cost<=b);const next=rw.find(r=>r.cost>b);
@@ -598,7 +605,7 @@ function vFicha(){
  <div class="field"><label>${c.g==='h'?'Tintura / fórmula':'Fórmula de color'}</label><textarea class="inp" data-cf="formula" placeholder="${c.g==='h'?'Ej: tintura 5.0 cubre canas · 20 vol · 20 min':'Ej: Igora 7.1 + 6.0 · 20 vol · 35 min'}">${esc(c.formula)}</textarea></div>
  <div class="field"><label>Notas (cómo le gusta, alergias, preferencias)</label><textarea class="inp" data-cf="notes" placeholder="${c.g==='h'?'Ej: degradé bajo, máquina 2 arriba':'Ej: le gusta el café sin azúcar'}">${esc(c.notes)}</textarea></div>
  <h2>Historial <small>${vs.length} visitas</small></h2>
- <div class="card hist">${allv.length?allv.map(v=>`<div class="row"><div class="grow"><div class="t">${svcList(v.services)||'Venta de productos'}</div>${v.products&&v.products.length?`<div class="s">🧴 ${esc(prodList(v))}</div>`:''}<div class="s">${parse(v.date).toLocaleDateString('es-AR',{day:'numeric',month:'long',year:'numeric'})} · ${v.pay}</div>${v.note?`<div class="s" style="white-space:normal;margin-top:2px">📝 ${esc(v.note)}</div>`:''}</div><div class="amt">${v.redeemed?`<span class="chip">Canje</span><small>−${nf(v.ptsUsed)} pts</small>`:`${money(v.total)}${v.tip?`<small>+ ${money(v.tip)} propina</small>`:''}<small>+${nf(v.pts||0)} pts</small>`}</div></div>`).join(''):'<div class="empty">Todavía no tiene visitas.</div>'}</div>`}
+ <div class="card hist">${allv.length?allv.map(v=>isHist(v)?`<div class="row"><div class="grow"><div class="t">${svcList(v.services)}</div><div class="s">Última visita antes de Peineta · aprox. ${parse(v.date).toLocaleDateString('es-AR',{month:'long',year:'numeric'})}</div></div><div class="amt"><span class="chip">Cargada a mano</span></div></div>`:`<div class="row"><div class="grow"><div class="t">${svcList(v.services)||'Venta de productos'}</div>${v.products&&v.products.length?`<div class="s">🧴 ${esc(prodList(v))}</div>`:''}<div class="s">${parse(v.date).toLocaleDateString('es-AR',{day:'numeric',month:'long',year:'numeric'})} · ${v.pay}</div>${v.note?`<div class="s" style="white-space:normal;margin-top:2px">📝 ${esc(v.note)}</div>`:''}</div><div class="amt">${v.redeemed?`<span class="chip">Canje</span><small>−${nf(v.ptsUsed)} pts</small>`:`${money(v.total)}${v.tip?`<small>+ ${money(v.tip)} propina</small>`:''}<small>+${nf(v.pts||0)} pts</small>`}</div></div>`).join(''):`<div class="empty">Todavía no tiene visitas.<br><button class="btn line sm" style="margin-top:10px" data-act="lastOpen" data-id="${c.id}">Cargar su última visita</button></div>`}</div>`}
 
 function vAgenda(){
  const days=Array.from({length:14},(_,i)=>i);
@@ -828,7 +835,7 @@ function sheetExp(){const f=S.form;return`<h3>${f.isNew?'Anotar gasto':'Editar g
  <button class="btn pri block" data-act="saveExp">Guardar gasto</button>
  ${f.isNew?'':`<button class="btn block" style="margin-top:6px;color:var(--warn)" data-act="delExp">${f.confirmDel?'Tocá de nuevo para confirmar':'Eliminar gasto'}</button>`}
  <button class="btn block" style="margin-top:2px;color:var(--muted)" data-act="close">Cancelar</button>`}
-function closeData(){const vs=S.visits.filter(v=>diff(v.date)===0&&!v.redeemed);const by={};for(const v of vs){by[v.pay]=(by[v.pay]||0)+v.total+(v.tip||0)}const exCash=S.expenses.filter(e=>diff(e.date)===0).reduce((a,e)=>a+e.amount,0);return{vs,by,total:vs.reduce((a,v)=>a+v.total,0),tips:vs.reduce((a,v)=>a+(v.tip||0),0),expected:(by['Efectivo']||0)-exCash,exCash}}
+function closeData(){const vs=S.visits.filter(v=>diff(v.date)===0&&!v.redeemed&&!isHist(v));const by={};for(const v of vs){by[v.pay]=(by[v.pay]||0)+v.total+(v.tip||0)}const exCash=S.expenses.filter(e=>diff(e.date)===0).reduce((a,e)=>a+e.amount,0);return{vs,by,total:vs.reduce((a,v)=>a+v.total,0),tips:vs.reduce((a,v)=>a+(v.tip||0),0),expected:(by['Efectivo']||0)-exCash,exCash}}
 function sheetClose(){const f=S.form;const d=closeData();const counted=f.counted===''?null:+f.counted;
  const sum=`Cierre de caja ${today.toLocaleDateString('es-AR')} · ${S.settings.salon}\n`+Object.entries(d.by).map(([k,n])=>`${k}: ${money(n)}`).join('\n')+`\nTotal: ${money(d.total+d.tips)} (${d.vs.length} atenciones)`+(counted!==null?`\nEfectivo contado: ${money(counted)} (diferencia ${money(counted-d.expected)})`:'');
  return`<h3>🔒 Cierre de caja · hoy</h3>
@@ -914,9 +921,21 @@ function sheetClient(){const f=S.form;return`<h3>${T().nuevo}</h3>
  <div class="field"><label>Cumpleaños (opcional)</label><input class="inp" type="date" data-f="bday" value="${esc(f.bday||'')}"></div>
  <div class="field"><label>Sexo</label>${opts('g',[['m','Mujer'],['h','Hombre']],false)}</div>
  <div class="field"><label>¿Cómo nos conoció?</label>${opts('origin',['Instagram','Recomendación','Google Maps','Pasó por el local','Otro'].map(x=>[x,x]),false)}</div>
+ <div class="field"><label>¿Cuándo vino por última vez? (opcional)</label>${opts('lw',LW,false)}</div>
+ ${f.lw?`<div class="field"><label>¿Qué se hizo?</label>${opts('ls',svcFor({g:f.g}).map(x=>[x.id,x.name]),false)}<p class="note" style="margin-top:6px">Con esto Peineta ya sabe cuándo le toca volver.</p></div>`:''}
  <div class="field"><label>Notas</label><input class="inp" data-f="notes" value="${esc(f.notes||'')}" placeholder="Alergias, preferencias…"></div>
  <button class="btn pri block" data-act="saveClient">Guardar cliente</button>
  <button class="btn block" style="margin-top:6px;color:var(--muted)" data-act="close">Cancelar</button>`}
+function sheetLast(){const f=S.form;const c=client(f.ids[f.i]);const n=f.ids.length;
+ return`<h3>¿Cuándo vino por última vez?</h3>
+ ${f.intro?`<p class="note" style="margin:-4px 0 12px">Opcional, pero es lo que arma la lista "Para escribir hoy": Peineta calcula a quién le toca volver. Si no te acordás, tocá "No sé".</p>`:''}
+ ${n>1?`<div class="note" style="margin-bottom:6px">Cliente ${f.i+1} de ${n}</div>`:''}
+ <div class="row" style="padding:0 0 12px">${av(c.name)}<div class="grow"><div class="t">${esc(c.name)}</div></div></div>
+ <div class="field"><label>Última visita</label>${opts('lw',LW,false)}</div>
+ <div class="field"><label>¿Qué se hizo?</label>${opts('ls',svcFor(c).map(x=>[x.id,x.name]),false)}</div>
+ <button class="btn pri block" data-act="lastSave">${n>1&&f.i<n-1?'Guardar y seguir':'Guardar'}</button>
+ <button class="btn block" style="margin-top:6px" data-act="lastSkip">No sé${n>1&&f.i<n-1?', pasar al siguiente':''}</button>
+ ${n>1?`<button class="btn block" style="margin-top:2px;color:var(--muted)" data-act="close">Terminar después</button>`:''}`}
 function sheetAppt(){const f=S.form;
  const slots=slotsFor();
  const taken=S.appts.filter(a=>a.date===f.date&&a.status!=='faltó').map(a=>a.time);
@@ -1049,14 +1068,18 @@ const A={
  impParse(){const t=S.form.paste||'';const rows=parseRows(t.split(/\n/).map(l=>l.split(/[,;\t]/)));if(!rows.length){toast('No encontré clientes en la lista');return}S.form.rows=rows;renderSheet()},
  impG(d){const r=S.form.rows[+d.i];r.g=r.g===d.v?'':d.v;renderSheet()},
  impBack(){S.form.rows=null;renderSheet()},
- impSave(){const ok=S.form.rows.filter(r=>r.ok);ok.forEach((r,k)=>S.clients.push({id:uid(),token:uid(),g:r.g,name:limpio(r.name),phone:limpio(r.phone),bday:'',origin:'Importado',formula:'',notes:'',photos:[]}));save();closeSheet();render();toast(`Importaste ${ok.length} ${ok.length===1?'cliente':'clientes'} ✓`)},
+ impSave(){const ok=S.form.rows.filter(r=>r.ok);const nid=[];ok.forEach((r,k)=>S.clients.push({id:nid[nid.push(uid())-1],token:uid(),g:r.g,name:limpio(r.name),phone:limpio(r.phone),bday:'',origin:'Importado',formula:'',notes:'',photos:[]}));save();closeSheet();render();toast(`Importaste ${ok.length} ${ok.length===1?'cliente':'clientes'} ✓`);if(nid.length)setTimeout(()=>A.lastOpen(null,nid,true),900)},
  expData(){S.form={};openSheet(sheetExport)},
  expDo(d){const t=toTSV(exportSets()[d.v]());const ok=()=>toast('Tabla copiada · pegala en Excel o Google Sheets');try{navigator.clipboard.writeText(t).then(ok,()=>{S.form.fallback=t;renderSheet()})}catch(e){S.form.fallback=t;renderSheet()}},
  portalExit(){S.portal=null;render()},
  autoPts(){const e=+$('#earnPer').value||100,v=+$('#ptValue').value||10;S.settings.earnPer=e;S.settings.ptValue=v;[...S.services,...S.products].forEach(x=>{x.pts=autoPts(x.price);if(x.id!=='trat')x.cost=autoCost(x.price)});save();render();toast('Puntos recalculados')},
- saveClient(){const f=S.form;if(!f.name||!f.phone){toast('Falta nombre o WhatsApp');return}if(!f.g){toast('Elegí si es mujer u hombre');return}
+ lastOpen(d,ids,intro){const list=ids||(d&&d.id?[d.id]:noDate().map(c=>c.id));if(!list.length)return;S.form={ids:list,i:0,lw:'',ls:'',intro:!!intro};openSheet(sheetLast)},
+ lastNext(){const f=S.form;f.i++;f.lw='';f.ls='';if(f.i>=f.ids.length){const one=f.ids.length===1;closeSheet();render();toast(one?'Guardado ✓':'Listo ✓ Mirá “Para escribir hoy” en Hoy');return}renderSheet()},
+ lastSave(){const f=S.form;if(!f.lw||!f.ls){toast(!f.lw?'Elegí cuándo vino':'Elegí qué se hizo');return}addHist(f.ids[f.i],+f.lw,f.ls);save();A.lastNext()},
+ lastSkip(){A.lastNext()},
+ saveClient(){const f=S.form;if(!f.name||!f.phone){toast('Falta nombre o WhatsApp');return}if(!f.g){toast('Elegí si es mujer u hombre');return}if(f.lw&&!f.ls){toast('Elegí qué se hizo en su última visita');return}
   let ph=f.phone.replace(/\D/g,'').replace(/^0/,'').replace(/^(\d{4})15/,'$1');if(!ph.startsWith('54'))ph='549'+ph;
-  const id=uid();S.clients.push({id,token:uid(),g:f.g,name:f.name.trim(),phone:ph,bday:f.bday?f.bday.slice(5):'',origin:f.origin,formula:'',notes:f.notes||'',photos:[]});
+  const id=uid();S.clients.push({id,token:uid(),g:f.g,name:f.name.trim(),phone:ph,bday:f.bday?f.bday.slice(5):'',origin:f.origin,formula:'',notes:f.notes||'',photos:[]});if(f.lw&&f.ls)addHist(id,+f.lw,f.ls);
   save();closeSheet();S.tab='clientas';S.clientId=id;render();toast('Guardado ✓')},
  saveAppt(){const f=S.form;if(!f.time||!f.svcs.length){toast('Elegí horario y servicio');return}
   const rep=+f.rep||0;const rec=rep?uid():null;let n=0;
